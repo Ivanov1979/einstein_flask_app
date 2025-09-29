@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Einstein Equation Calculator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <h1>Einstein Equation Calculator</h1>
+
+    <form method="POST">
+        <label for="coord_system">Coordinate system:</label>
+        <select id="coord_system" name="coord_system">
+            <option value="cartesian">Cartesian (3D)</option>
+            <option value="polar">Polar (2D)</option>
+            <option value="cylindrical">Cylindrical (3D)</option>
+            <option value="spherical">Spherical (3D)</option>
+        </select>
+
+        <label for="radius">Radius (if applicable):</label>
+        <input type="text" id="radius" name="radius" value="1" placeholder="Enter radius">
+
+        <label for="Lambda">Cosmological constant (Lambda):</label>
+        <input type="text" id="Lambda" name="Lambda" value="0" placeholder="Enter Lambda">
+
+        <input type="submit" value="Compute">
+    </form>
+
+    <h2>Results:</h2>
+    <pre>{{ result }}</pre>
+</body>
+</html>
+
+
+
