@@ -2,34 +2,31 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Einstein Equation Calculator</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <title>Einstein Tensor Calculator</title>
 </head>
 <body>
-    <h1>Einstein Equation Calculator</h1>
+    <h1>Schwarzschild Tensor Calculator</h1>
+    
+    <form method="POST" action="/compute">
+        <label for="r">Radius r:</label>
+        <input type="text" name="r" id="r" required><br><br>
 
-    <form method="POST">
-        <label for="coord_system">Coordinate system:</label>
-        <select id="coord_system" name="coord_system">
-            <option value="cartesian">Cartesian (3D)</option>
-            <option value="polar">Polar (2D)</option>
-            <option value="cylindrical">Cylindrical (3D)</option>
-            <option value="spherical">Spherical (3D)</option>
-        </select>
+        <label for="theta">Theta (rad):</label>
+        <input type="text" name="theta" id="theta" required><br><br>
 
-        <label for="radius">Radius (if applicable):</label>
-        <input type="text" id="radius" name="radius" value="1" placeholder="Enter radius">
+        <label for="phi">Phi (rad):</label>
+        <input type="text" name="phi" id="phi" required><br><br>
 
-        <label for="Lambda">Cosmological constant (Lambda):</label>
-        <input type="text" id="Lambda" name="Lambda" value="0" placeholder="Enter Lambda">
+        <label for="M">Mass M:</label>
+        <input type="text" name="M" id="M" required><br><br>
 
-        <input type="submit" value="Compute">
+        <button type="submit">Compute</button>
     </form>
 
-    <h2>Results:</h2>
-    <pre>{{ result }}</pre>
+    {% if result %}
+        <h2>Results:</h2>
+        <pre>{{ result|safe }}</pre>
+    {% endif %}
 </body>
 </html>
-
-
 

@@ -3,105 +3,85 @@ import sympy as sp
 
 app = Flask(__name__)
 
-# Safe float conversion
-def safe_float(value, default=1):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-@app.route("/", methods=["GET", "POST"])
+@app.route("/", methods=["GET"])
 def index():
-    result = ""
-    if request.method == "POST":
-        coord_system = request.form.get("coord_system")
-        radius = safe_float(request.form.get("radius"), 1)
-        Lambda_val = safe_float(request.form.get("Lambda"), 0)
+    return render_template("index.html")
 
-        # Define coordinates and expressions
-        if coord_system == "cartesian":
-            x, y, z = sp.symbols("x y z", real=True)
-            coords = [x, y, z]
-            x_expr, y_expr, z_expr = x, y, z
-        elif coord_system == "polar":
-            r, theta = sp.symbols("r theta", real=True)
-            coords = [r, theta]
-            x_expr = r*sp.cos(theta)
-            y_expr = r*sp.sin(theta)
-            z_expr = 0
-        elif coord_system == "cylindrical":
-            r, phi, z = sp.symbols("r phi z", real=True)
-            coords = [r, phi, z]
-            x_expr = r*sp.cos(phi)
-            y_expr = r*sp.sin(phi)
-            z_expr = z
-        elif coord_system == "spherical":
-            r, theta, phi = sp.symbols("r theta phi", real=True)
-            coords = [r, theta, phi]
-            x_expr = r*sp.sin(theta)*sp.cos(phi)
-            y_expr = r*sp.sin(theta)*sp.sin(phi)
-            z_expr = r*sp.cos(theta)
-        else:
-            result = "Invalid coordinate system."
-            return render_template("index.html", result=result)
+@app.route("/compute", methods=["POST"])
+def compute():
+    try:
+        # User inputs
+        r_val = float(request.form['r'])
+        theta_val = float(request.form['theta'])
+        phi_val = float(request.form['phi'])
+        M_val = float(request.form['M'])
 
-        # Compute differentials
-        diff_symbols = [sp.Symbol(f"d{c}") for c in coords]
-        dx = sum([sp.diff(x_expr, c)*ds for c, ds in zip(coords, diff_symbols)])
-        dy = sum([sp.diff(y_expr, c)*ds for c, ds in zip(coords, diff_symbols)])
-        dz = sum([sp.diff(z_expr, c)*ds for c, ds in zip(coords, diff_symbols)])
-        ds2 = sp.expand(dx**2 + dy**2 + dz**2)
+        # Define symbols
+        t, r, theta, phi = sp.symbols('t r theta phi')
+        coords = [t, r, theta, phi]
 
-        # Metric tensor
-        g = sp.zeros(len(coords))
-        for i, ci in enumerate(diff_symbols):
-            for j, cj in enumerate(diff_symbols):
-                g[i,j] = sp.collect(ds2, ci*cj).coeff(ci*cj)
-
-        # Inverse metric
+        # Schwarzschild metric
+        g = sp.Matrix([
+            [-(1 - 2*M/r), 0, 0, 0],
+            [0, 1/(1 - 2*M/r), 0, 0],
+            [0, 0, r**2, 0],
+            [0, 0, 0, r**2 * sp.sin(theta)**2]
+        ])
         g_inv = g.inv()
 
-        # Compute Christoffel symbols
-        n = len(coords)
-        Gamma = sp.MutableDenseNDimArray.zeros(n, n, n)
-        for k in range(n):
-            for i in range(n):
-                for j in range(n):
-                    s = 0
-                    for m in range(n):
-                        s += sp.Rational(1,2) * g_inv[k,m] * (sp.diff(g[m,j], coords[i]) + sp.diff(g[i,m], coords[j]) - sp.diff(g[i,j], coords[m]))
-                    Gamma[k,i,j] = s
-
-        # Compute Riemann tensor
-        Riemann = sp.MutableDenseNDimArray.zeros(n,n,n,n)
+        n = 4
+        # Christoffel symbols
+        Gamma = [[[0 for k in range(n)] for j in range(n)] for i in range(n)]
         for l in range(n):
             for i in range(n):
                 for j in range(n):
+                    sum_terms = 0
                     for k in range(n):
-                        Riemann[l,i,j,k] = sp.diff(Gamma[l,i,k], coords[j]) - sp.diff(Gamma[l,i,j], coords[k])
-                        for m in range(n):
-                            Riemann[l,i,j,k] += Gamma[l,j,m]*Gamma[m,i,k] - Gamma[l,k,m]*Gamma[m,i,j]
+                        sum_terms += g_inv[l,k] * (
+                            sp.diff(g[k,i], coords[j]) +
+                            sp.diff(g[k,j], coords[i]) -
+                            sp.diff(g[i,j], coords[k])
+                        )/2
+                    Gamma[l][i][j] = sp.simplify(sum_terms)
 
-        # Compute Ricci tensor
-        Ricci = sp.zeros(n)
+        # Riemann tensor
+        Riemann = [[[[0 for d in range(n)] for c in range(n)] for b in range(n)] for a in range(n)]
+        for a in range(n):
+            for b in range(n):
+                for c in range(n):
+                    for d in range(n):
+                        Riemann[a][b][c][d] = sp.diff(Gamma[a][b][d], coords[c]) - sp.diff(Gamma[a][b][c], coords[d])
+                        for e in range(n):
+                            Riemann[a][b][c][d] += Gamma[a][c][e]*Gamma[e][b][d] - Gamma[a][d][e]*Gamma[e][b][c]
+                        Riemann[a][b][c][d] = sp.simplify(Riemann[a][b][c][d])
+
+        # Ricci tensor
+        Ricci = [[0 for j in range(n)] for i in range(n)]
         for i in range(n):
             for j in range(n):
-                for k in range(n):
-                    Ricci[i,j] += Riemann[k,i,k,j]
+                Ricci[i][j] = sum(Riemann[k][i][k][j] for k in range(n))
+                Ricci[i][j] = sp.simplify(Ricci[i][j])
 
         # Ricci scalar
-        R_scalar = sum([g_inv[i,j]*Ricci[i,j] for i in range(n) for j in range(n)])
+        Ricci_scalar = sum(g_inv[i,j]*Ricci[i][j] for i in range(n) for j in range(n))
+        Ricci_scalar = sp.simplify(Ricci_scalar)
 
-        # Einstein tensor
-        G_tensor = Ricci - sp.Rational(1,2)*R_scalar*g
-        G_total = G_tensor + Lambda_val*g
+        # Einstein tensor: G_ij = R_ij - 1/2 g_ij R
+        G = [[sp.simplify(Ricci[i][j] - 0.5*g[i,j]*Ricci_scalar) for j in range(n)] for i in range(n)]
 
-        # Build result string
-        result = f"Metric tensor g_mu_nu:\n{g}\n\nChristoffel symbols Γ^k_ij:\n{Gamma}\n\nRiemann tensor R^l_ijk:\n{Riemann}\n\nRicci tensor R_ij:\n{Ricci}\n\nRicci scalar R:\n{R_scalar}\n\nEinstein tensor + Lambda term:\n{G_total}"
+        result = f"Christoffel symbols (Γ^i_jk): Computed\n"
+        result += f"Riemann tensor: Computed\n"
+        result += f"Ricci tensor: Computed\n"
+        result += f"Ricci scalar: {Ricci_scalar}\n"
+        result += f"Einstein tensor (G_ij): Computed\n"
+
+    except Exception as e:
+        result = f"Error: {e}"
 
     return render_template("index.html", result=result)
 
 if __name__ == "__main__":
     app.run(debug=True)
+
 
 
